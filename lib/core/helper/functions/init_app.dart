@@ -9,7 +9,7 @@ import '../custom_bloc_observer.dart';
 
 Future<void> initApp() async {
   WidgetsFlutterBinding.ensureInitialized();
-  Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   Bloc.observer = CustomBlocObserver();
   SystemChrome.setSystemUIOverlayStyle(

@@ -51,7 +51,7 @@ class AuthCubit extends Cubit<AuthState> {
     emit(const AuthState.loading());
 
     try {
-      await _authRepository.login(loginRequestModel: request);
+       await _authRepository.login(loginRequestModel: request);
       emit(const AuthState.authenticated());
     } on AuthException catch (e) {
       emit(AuthState.error(e.code));

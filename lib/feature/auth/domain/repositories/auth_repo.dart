@@ -15,5 +15,7 @@ abstract class AuthRepo {
 
   Stream<bool> get authStateChanges;
 
+  String? get currentUserId;
+
   bool get isAuthenticated;
 }

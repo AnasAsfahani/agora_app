@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-Future<void> main()async{
+Future<void> main() async {
   await initApp() ;
   return runApp(const AgoraApp()) ;
 

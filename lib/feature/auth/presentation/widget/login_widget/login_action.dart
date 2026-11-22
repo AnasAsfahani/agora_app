@@ -1,7 +1,9 @@
 import 'package:agora_app/core/routes/routes.dart';
+import 'package:agora_app/feature/home/presentation/pages/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../../core/errors/auth_error/auth_error.dart';
 import '../../../data/models/login/login_request_model.dart';
 import '../../cubit/auth_cubit.dart';
 import '../../cubit/auth_state.dart';
@@ -26,13 +28,25 @@ class LoginAction extends StatelessWidget {
       orElse: () => false,
     ),
     listener: (context, state) => state.maybeWhen(
-      authenticated: () => context.go(Routes.voiceCall),
+      authenticated: () => {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) {
+              return HomeScreen();
+            },
+          ),
+        ),
+      },
       error: (message) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(_errorMessage(message))));
+          ..showSnackBar(SnackBar(content: Text(errorMessage(message))));
+        return null;
       },
-      orElse: () {},
+      orElse: () {
+        return null;
+      },
     ),
     buildWhen: (previous, current) =>
         previous.maybeWhen(loading: () => true, orElse: () => false) ||
@@ -57,21 +71,4 @@ class LoginAction extends StatelessWidget {
       );
     },
   );
-
-  String _errorMessage(String code) {
-    switch (code) {
-      case 'invalid-email':
-        return 'The email address is invalid.';
-      case 'user-not-found':
-      case 'wrong-password':
-      case 'invalid-credential':
-        return 'Email or password is incorrect.';
-      case 'user-disabled':
-        return 'This account has been disabled.';
-      case 'too-many-requests':
-        return 'Too many attempts. Try again later.';
-      default:
-        return code.replaceAll('-', ' ');
-    }
-  }
 }

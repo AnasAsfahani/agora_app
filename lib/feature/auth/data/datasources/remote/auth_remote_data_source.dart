@@ -1,56 +1,58 @@
 
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../models/login/login_request_model.dart';
+import '../../models/register/register_request_model.dart';
+import '../../models/user/user_model.dart';
+
+
 class AuthRemoteDataSource {
-  final FirebaseAuth _firebaseAuth ;
+  final FirebaseAuth _firebaseAuth;
 
   AuthRemoteDataSource(this._firebaseAuth);
 
-  // ================= REGISTER =================
-
-  Future<void> register({
-    required String name,
-    required String email,
-    required String password,
-  }) async {
+  Future<UserModel> register(RegisterRequestModel request) async {
     final credential =
     await _firebaseAuth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
+      email: request.email.trim(),
+      password: request.password,
     );
 
-    await credential.user?.updateDisplayName(name.trim());
+    final firebaseUser = credential.user;
+
+    if (firebaseUser == null) {
+      throw Exception('Failed to create Firebase user');
+    }
+
+    await firebaseUser.updateDisplayName(request.name.trim());
+
+    return UserModel(
+      uid: firebaseUser.uid,
+      name: request.name.trim(),
+      email: firebaseUser.email ?? request.email.trim(),
+      photoUrl: firebaseUser.photoURL,
+      createdAt: DateTime.now(),
+    );
   }
 
-  // ================= LOGIN =================
-
-  Future<void> login({
-    required String email,
-    required String password,
-  }) async {
+  Future<void> login(LoginRequestModel request) async {
     await _firebaseAuth.signInWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
+      email: request.email.trim(),
+      password: request.password,
     );
   }
-
-  // ================= LOGOUT =================
 
   Future<void> logout() async {
     await _firebaseAuth.signOut();
   }
 
-  // ================= AUTH STATE =================
-
   Stream<bool> get authStateChanges {
-    return _firebaseAuth
-        .authStateChanges()
-        .map((user) => user != null);
+    return _firebaseAuth.authStateChanges().map(
+          (user) => user != null,
+    );
   }
 
-  // ================= CURRENT USER =================
+  bool get isAuthenticated => _firebaseAuth.currentUser != null;
 
-  bool get isAuthenticated {
-    return _firebaseAuth.currentUser != null;
-  }
+  String? get currentUserId => _firebaseAuth.currentUser?.uid;
 }
