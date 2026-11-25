@@ -1,5 +1,6 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../../models/user/public_user_model.dart';
 import '../../models/user/user_model.dart';
@@ -85,6 +86,13 @@ class UserRemoteDataSource {
   // Get all public users except the currently authenticated user.
   Future<List<PublicUserModel>> getAllUsers(String currentUserId) async {
     final snapshot = await _publicUsersCollection.get();
+
+    debugPrint('PROJECT ID: ${_fireStore.app.options.projectId}');
+    debugPrint('TOTAL PUBLIC USERS: ${snapshot.docs.length}');
+
+    for (final document in snapshot.docs) {
+      debugPrint('DOCUMENT ID: ${document.id}');
+    }
 
     return snapshot.docs
         .where((document) => document.id != currentUserId)

@@ -1,5 +1,7 @@
 
 import 'dart:async';
+import 'package:agora_app/core/di/service_locator.dart';
+import 'package:agora_app/feature/agora/data/datasources/agora_token_remote_data_source.dart';
 import 'package:agora_app/feature/auth/domain/repositories/auth_repo.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/models/login/login_request_model.dart';
@@ -52,6 +54,7 @@ class AuthCubit extends Cubit<AuthState> {
 
     try {
        await _authRepository.login(loginRequestModel: request);
+       await getIt.get<AgoraTokenRemoteDataSource>().generateToken("test_channel");
       emit(const AuthState.authenticated());
     } on AuthException catch (e) {
       emit(AuthState.error(e.code));

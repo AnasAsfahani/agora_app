@@ -4,6 +4,9 @@ import 'package:agora_app/feature/auth/presentation/cubit/auth_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../call/data/model/call_model.dart';
+import '../../../call/presentation/cubit/call_cubit.dart';
+import '../../../call/presentation/cubit/call_state.dart';
 import '../cubit/voice_call_cubit.dart';
 import '../cubit/voice_call_state.dart';
 import 'call_participant_avatar.dart';
@@ -49,8 +52,39 @@ class VoiceCallScreenBody extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              CallConnectionStatus(
-                status: _getStatus(state),
+              BlocBuilder<CallCubit, CallState>(
+                builder: (context, callState) {
+                  final call = callState.currentCall;
+
+                  String status;
+
+                  if (call == null) {
+                    status = 'Loading call...';
+                  } else {
+                    switch (call.status) {
+                      case CallStatus.ringing:
+                        status = 'Calling...';
+                        break;
+                      case CallStatus.accepted:
+                        status = _getStatus(state);
+                        break;
+                      case CallStatus.rejected:
+                        status = 'Call rejected';
+                        break;
+                      case CallStatus.ended:
+                        status = 'Call ended';
+                        break;
+                      case CallStatus.missed:
+                        status = 'Missed call';
+                        break;
+                      case CallStatus.busy:
+                        status = 'User is busy';
+                        break;
+                    }
+                  }
+
+                  return CallConnectionStatus(status: status);
+                },
               ),
 
               const SizedBox(height: 30),
@@ -126,7 +160,7 @@ class VoiceCallScreenBody extends StatelessWidget {
     return state.maybeWhen(
       initial: () => 'Ready to connect',
       loading: () => 'Connecting...',
-      success: (_) => 'Call started',
+      success: () => 'Call started',
       error: (error) => 'Connection failed',
       orElse: () => 'Waiting for connection',
     );

@@ -20,6 +20,7 @@ class ContactsCubit extends Cubit<ContactsState> {
 
     try {
       final currentUserId = _authRepo.currentUserId;
+      print(currentUserId);
 
       if (currentUserId == null) {
         emit(const ContactsState.error('User is not authenticated'));
@@ -27,6 +28,7 @@ class ContactsCubit extends Cubit<ContactsState> {
       }
 
       final contacts = await _userRepository.getAllUsers(currentUserId);
+      print(contacts) ;
 
       emit(ContactsState.loaded(contacts));
     } catch (e) {

@@ -9,7 +9,6 @@ class ContactCard extends StatelessWidget {
     required this.imageUrl,
     this.onTap,
     this.onVoiceCall,
-    this.onVideoCall,
   });
 
   final String name;
@@ -17,7 +16,6 @@ class ContactCard extends StatelessWidget {
   final String imageUrl;
   final VoidCallback? onTap;
   final VoidCallback? onVoiceCall;
-  final VoidCallback? onVideoCall;
 
   @override
   Widget build(BuildContext context) {
@@ -30,8 +28,8 @@ class ContactCard extends StatelessWidget {
       leading: CircleAvatar(
         radius: 27,
         backgroundColor: Colors.grey.shade200,
-        backgroundImage: NetworkImage(imageUrl),
-        onBackgroundImageError: (_, __) {},
+        backgroundImage:
+        imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
         child: imageUrl.isEmpty
             ? const Icon(Icons.person, color: Colors.grey)
             : null,
@@ -52,22 +50,11 @@ class ContactCard extends StatelessWidget {
           color: Colors.grey.shade600,
         ),
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            onPressed: onVoiceCall,
-            icon: const Icon(Icons.call_outlined),
-            color: Colors.green,
-            tooltip: 'Voice call',
-          ),
-          IconButton(
-            onPressed: onVideoCall,
-            icon: const Icon(Icons.videocam_outlined),
-            color: Colors.blue,
-            tooltip: 'Video call',
-          ),
-        ],
+      trailing: IconButton(
+        onPressed: onVoiceCall,
+        icon: const Icon(Icons.call_outlined),
+        color: Colors.green,
+        tooltip: 'Voice call',
       ),
     );
   }

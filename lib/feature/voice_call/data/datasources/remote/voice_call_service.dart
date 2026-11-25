@@ -1,6 +1,7 @@
-import 'dart:async';
+
 import 'package:agora_app/core/app_keys.dart';
-import 'package:agora_app/feature/voice_call/data/models/join_channel_request_model.dart';
+import 'package:agora_app/feature/agora/domain/repositories/agora_uid_repository.dart';
+import 'package:agora_app/feature/agora/domain/repositories/agora_token_repository.dart';
 import 'package:agora_app/feature/voice_call/data/datasources/local/voice_call_local_data_source.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
@@ -8,53 +9,143 @@ import 'package:permission_handler/permission_handler.dart';
 
 class VoiceCallService {
   final VoiceCallLocalDataSource _voiceCallLocalDataSource;
-  VoiceCallService(this._voiceCallLocalDataSource);
+  final AgoraUidRepository _agoraUidRepository;
+  final AgoraTokenRepository _agoraTokenRepository;
 
-  late final RtcEngine _engine;
+  VoiceCallService(
+      this._voiceCallLocalDataSource,
+      this._agoraUidRepository,
+      this._agoraTokenRepository,
+      );
 
-  Future<void> initializeAgoraVoiceSDK() async {
-    _engine = createAgoraRtcEngine();
+  RtcEngine? _engine;
+  int? _localAgoraUid;
 
-    await _engine.initialize(
-      RtcEngineContext(
-        appId: AppKeys.appId,
-        channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
-      ),
-    );
+  bool _isInitialized = false;
+  bool _isJoining = false;
+  bool _isJoined = false;
 
-    await _engine.enableAudio();
+  RtcEngine get _activeEngine {
+    final engine = _engine;
 
-    // Set the default output route BEFORE joining.
-    await _engine.setDefaultAudioRouteToSpeakerphone(true);
+    if (engine == null || !_isInitialized) {
+      throw StateError('Agora engine is not initialized.');
+    }
 
-    // Set remote playback volume to maximum for testing.
-    await _engine.adjustPlaybackSignalVolume(100);
+    return engine;
   }
+
+  // ---------------------------------------------------------------------------
+  // Permissions
+  // ---------------------------------------------------------------------------
 
   Future<void> requestPermissions() async {
-    await [Permission.microphone].request();
+    final status = await Permission.microphone.request();
+
+    if (!status.isGranted) {
+      throw Exception(
+        'Microphone permission is required to make a call.',
+      );
+    }
   }
+
+  // ---------------------------------------------------------------------------
+  // Agora Initialization
+  // ---------------------------------------------------------------------------
+
+  Future<void> initializeAgoraVoiceSDK() async {
+    if (_isInitialized) return;
+
+    // Get the persistent Agora UID of the authenticated user.
+    _localAgoraUid =
+    await _agoraUidRepository.getOrCreateAgoraUid();
+
+    debugPrint('My Agora UID: $_localAgoraUid');
+
+    final engine = createAgoraRtcEngine();
+    _engine = engine;
+
+    try {
+      await engine.initialize(
+        RtcEngineContext(
+          appId: AppKeys.appId,
+          channelProfile:
+          ChannelProfileType.channelProfileCommunication,
+        ),
+      );
+
+      _isInitialized = true;
+
+      await engine.enableAudio();
+
+      // Use speakerphone as the default audio output.
+      await engine.setDefaultAudioRouteToSpeakerphone(true);
+
+      await engine.adjustPlaybackSignalVolume(100);
+
+      setupEventHandlers();
+
+      await engine.enableAudioVolumeIndication(
+        interval: 500,
+        smooth: 3,
+        reportVad: true,
+      );
+    } catch (_) {
+      await cleanupAgoraEngine();
+      rethrow;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Channel
+  // ---------------------------------------------------------------------------
 
   Future<void> joinChannel({
-    required JoinChannelRequestModel joinChannelRequestModel,
+    required String channelName,
   }) async {
-    await _engine.joinChannel(
-      token: joinChannelRequestModel.token,
-      channelId: joinChannelRequestModel.chanelId,
-      options: const ChannelMediaOptions(
-        autoSubscribeAudio: true,
-        publishMicrophoneTrack: true,
-        clientRoleType: ClientRoleType.clientRoleBroadcaster,
-      ),
-      uid: 0,
-    );
+    if (_isJoined || _isJoining) {
+      throw StateError('Already joining or connected to a channel.');
+    }
+
+    final uid = _localAgoraUid;
+
+    if (uid == null) {
+      throw StateError('Agora UID is not available.');
+    }
+
+    _isJoining = true;
+
+    try {
+      final token = await _agoraTokenRepository.generateToken(
+        channelName,
+      );
+
+      await _activeEngine.joinChannel(
+        token: token,
+        channelId: channelName,
+        options: const ChannelMediaOptions(
+          autoSubscribeAudio: true,
+          publishMicrophoneTrack: true,
+          clientRoleType: ClientRoleType.clientRoleBroadcaster,
+        ),
+        uid: uid,
+      );
+
+      _isJoined = true;
+    } catch (_) {
+      _isJoining = false;
+      rethrow;
+    }
   }
 
+  // ---------------------------------------------------------------------------
+  // Event Handlers
+  // ---------------------------------------------------------------------------
+
   void setupEventHandlers() {
-    _engine.registerEventHandler(
+    _activeEngine.registerEventHandler(
       RtcEngineEventHandler(
-        onAudioVolumeIndication:
-            (
+        onAudioVolumeIndication: (
             RtcConnection connection,
             List<AudioVolumeInfo> speakers,
             int speakerNumber,
@@ -62,13 +153,13 @@ class VoiceCallService {
             ) {
           for (final speaker in speakers) {
             debugPrint(
-              'AUDIO VOLUME: uid=${speaker.uid}, volume=${speaker.volume}',
+              'AUDIO VOLUME: uid=${speaker.uid}, '
+                  'volume=${speaker.volume}',
             );
           }
         },
 
-        onRemoteAudioStateChanged:
-            (
+        onRemoteAudioStateChanged: (
             RtcConnection connection,
             int remoteUid,
             RemoteAudioState state,
@@ -76,55 +167,122 @@ class VoiceCallService {
             int elapsed,
             ) {
           debugPrint(
-            'REMOTE AUDIO: uid=$remoteUid, state=$state, reason=$reason',
+            'REMOTE AUDIO: uid=$remoteUid, '
+                'state=$state, reason=$reason',
           );
         },
 
-        onLocalAudioStateChanged:
-            (
+        onLocalAudioStateChanged: (
             RtcConnection connection,
             LocalAudioStreamState state,
             LocalAudioStreamReason reason,
             ) {
-          debugPrint('LOCAL AUDIO: state=$state, reason=$reason');
+          debugPrint(
+            'LOCAL AUDIO: state=$state, reason=$reason',
+          );
         },
-        onJoinChannelSuccess: (RtcConnection connection, int elapsed) {
-          debugPrint("Local user ${connection.localUid} joined");
+
+        onJoinChannelSuccess: (
+            RtcConnection connection,
+            int elapsed,
+            ) {
+          _isJoining = false;
+          _isJoined = true;
+
+          debugPrint(
+            'Local user ${connection.localUid} joined successfully.',
+          );
         },
-        onUserJoined:
-            (RtcConnection connection, int remoteUid, int elapsed) async {
-          debugPrint("Remote user $remoteUid joined");
-          await _voiceCallLocalDataSource.setRemoteUid(remoteUid);
+
+        onUserJoined: (
+            RtcConnection connection,
+            int remoteUid,
+            int elapsed,
+            ) async {
+          debugPrint('Remote user $remoteUid joined.');
+
+          await _voiceCallLocalDataSource.setRemoteUid(
+            remoteUid,
+          );
         },
-        onUserOffline:
-            (
+
+        onUserOffline: (
             RtcConnection connection,
             int remoteUid,
             UserOfflineReasonType reason,
             ) async {
-          debugPrint("Remote user \$remoteUid left");
-          await _voiceCallLocalDataSource.clearToken();
+          debugPrint('Remote user $remoteUid left.');
+
+          await _voiceCallLocalDataSource.clearRemoteUid();
+        },
+
+        onLeaveChannel: (
+            RtcConnection connection,
+            RtcStats stats,
+            ) {
+          _isJoining = false;
+          _isJoined = false;
+
+          debugPrint('Local user left the channel.');
         },
       ),
     );
   }
 
-  Future<void> startVoiceCalling(
-      JoinChannelRequestModel joinChannelRequestModel,
-      ) async {
-    await requestPermissions();
-    await initializeAgoraVoiceSDK();
-    setupEventHandlers();
-    await joinChannel(joinChannelRequestModel: joinChannelRequestModel);
-    await _engine.enableAudioVolumeIndication(
-      interval: 500,
-      smooth: 3,
-      reportVad: true,
-    );
+  // ---------------------------------------------------------------------------
+  // Start Calling
+  // ---------------------------------------------------------------------------
+
+  Future<void> startVoiceCalling(String channelName) async {
+    if (_isInitialized || _isJoining || _isJoined) {
+      throw StateError('A voice call is already active.');
+    }
+
+    try {
+      await requestPermissions();
+
+      await initializeAgoraVoiceSDK();
+
+      await joinChannel(
+        channelName: channelName,
+      );
+    } catch (_) {
+      await cleanupAgoraEngine();
+      rethrow;
+    }
   }
 
+  // ---------------------------------------------------------------------------
+  // Cleanup
+  // ---------------------------------------------------------------------------
+
   Future<void> cleanupAgoraEngine() async {
-    await _engine.leaveChannel();
-    await _engine.release();
+    final engine = _engine;
+
+    if (engine == null) {
+      await _voiceCallLocalDataSource.clearRemoteUid();
+      return;
+    }
+
+    try {
+      if (_isJoined || _isJoining) {
+        await engine.leaveChannel();
+      }
+    } finally {
+      try {
+        if (_isInitialized) {
+          await engine.release();
+        }
+      } finally {
+        _engine = null;
+        _localAgoraUid = null;
+
+        _isInitialized = false;
+        _isJoining = false;
+        _isJoined = false;
+
+        await _voiceCallLocalDataSource.clearRemoteUid();
+      }
+    }
   }
 }

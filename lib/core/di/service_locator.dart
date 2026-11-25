@@ -7,18 +7,26 @@ import 'package:agora_app/feature/voice_call/data/repositories/voice_call_repo_i
 import 'package:agora_app/feature/voice_call/domain/repositories/voice_call_repo.dart';
 import 'package:agora_app/feature/voice_call/presentation/cubit/voice_call_cubit.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:get_it/get_it.dart';
-
+import '../../feature/agora/data/datasources/agora_token_remote_data_source.dart';
+import '../../feature/agora/data/datasources/agora_uid_remote_data_source.dart';
+import '../../feature/agora/data/repositories/agora_token_repository_impl.dart';
+import '../../feature/agora/data/repositories/agora_uid_repository_impl.dart';
+import '../../feature/agora/domain/repositories/agora_token_repository.dart';
+import '../../feature/agora/domain/repositories/agora_uid_repository.dart';
 import '../../feature/auth/data/datasources/remote/user_remote_data_source.dart';
 import '../../feature/auth/data/repositories/user_repo_impl.dart';
 import '../../feature/auth/domain/repositories/user_repo.dart';
 import '../../feature/auth/presentation/cubit/auth_cubit.dart';
 import '../../feature/auth/presentation/cubit/contacts/contacts_cubit.dart';
 import '../../feature/auth/presentation/cubit/user/user_cubit.dart';
+import '../../feature/call/data/datasource/remote/call_remote_data_source.dart';
+import '../../feature/call/data/repo/call_repository_impl.dart';
+import '../../feature/call/domain/repo/call_repository.dart';
+import '../../feature/call/presentation/cubit/call_cubit.dart';
 import '../network/dio_factory.dart';
 
 final getIt = GetIt.instance;
@@ -43,7 +51,7 @@ Future<void> setup() async {
 
   // Service
   getIt.registerLazySingleton<VoiceCallService>(
-    () => VoiceCallService(getIt<VoiceCallLocalDataSource>()),
+    () => VoiceCallService(getIt<VoiceCallLocalDataSource>() , getIt.get<AgoraUidRepository>() , getIt.get<AgoraTokenRepository>()),
   );
 
   // Repository
@@ -97,6 +105,62 @@ Future<void> setup() async {
         () => ContactsCubit(
       getIt<AuthRepo>(),
       getIt<UserRepository>(),
+    ),
+  );
+
+
+
+  // ======================= AGORA =======================
+
+// Remote Data Source
+  getIt.registerLazySingleton<AgoraUidRemoteDataSource>(
+        () => AgoraUidRemoteDataSource(
+      getIt<Dio>(),
+      getIt<FirebaseAuth>(),
+    ),
+  );
+
+// Repository
+  getIt.registerLazySingleton<AgoraUidRepository>(
+        () => AgoraUidRepositoryImpl(
+      getIt<AgoraUidRemoteDataSource>(),
+    ),
+  );
+
+  // Token Remote Data Source
+  getIt.registerLazySingleton<AgoraTokenRemoteDataSource>(
+        () => AgoraTokenRemoteDataSource(
+      getIt<Dio>(),
+      getIt<FirebaseAuth>(),
+    ),
+  );
+
+  // Token Repository
+  getIt.registerLazySingleton<AgoraTokenRepository>(
+        () => AgoraTokenRepositoryImpl(
+      getIt<AgoraTokenRemoteDataSource>(),
+    ),
+  );
+
+  // ======================= CALL =======================
+
+  getIt.registerLazySingleton<CallRemoteDataSource>(
+        () => CallRemoteDataSource(
+      getIt<FirebaseFirestore>(),
+      getIt<FirebaseAuth>(),
+    ),
+  );
+
+  getIt.registerLazySingleton<CallRepository>(
+        () => CallRepositoryImpl(
+      getIt<CallRemoteDataSource>(),
+    ),
+  );
+
+  // Cubit
+  getIt.registerFactory<CallCubit>(
+        () => CallCubit(
+      getIt<CallRepository>(),
     ),
   );
 }

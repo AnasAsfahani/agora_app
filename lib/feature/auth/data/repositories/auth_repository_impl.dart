@@ -21,7 +21,6 @@ class AuthRepositoryImpl implements AuthRepo {
   Future<void> register({required RegisterRequestModel registerRequestModel}) async {
     try {
       final user = await _remoteDataSource.register(registerRequestModel);
-
       await _userRepository.createUser(user);
     } on FirebaseAuthException catch (e) {
       throw AuthException(e.code);
