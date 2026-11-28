@@ -99,4 +99,15 @@ class UserRemoteDataSource {
         .map((document) => PublicUserModel.fromJson(document.data()))
         .toList();
   }
+
+
+  // Save FCM token for the authenticated user's device.
+  Future<void> saveFcmToken(String uid, String token) async {
+    await _publicUsersCollection.doc(uid).set(
+      {
+        'fcmTokens': FieldValue.arrayUnion([token]),
+      },
+      SetOptions(merge: true),
+    );
+  }
 }

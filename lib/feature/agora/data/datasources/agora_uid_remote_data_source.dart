@@ -1,4 +1,5 @@
 
+import 'package:agora_app/core/network/api_constants.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -6,8 +7,6 @@ class AgoraUidRemoteDataSource {
   final Dio _dio;
   final FirebaseAuth _firebaseAuth;
 
-  static const String _endpoint =
-      'http://10.0.2.2:8787/agora/uid';
 
   AgoraUidRemoteDataSource(
       this._dio,
@@ -28,7 +27,7 @@ class AgoraUidRemoteDataSource {
     }
 
     final response = await _dio.post(
-      _endpoint,
+      ApiConstants.getOrCreateAgoraUid,
       options: Options(
         headers: {
           'Authorization': 'Bearer $idToken',

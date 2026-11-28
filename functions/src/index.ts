@@ -1,133 +1,125 @@
 
-import { setGlobalOptions } from "firebase-functions";
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import {initializeApp} from "firebase-admin/app";
+import {
+  FieldValue,
+  getFirestore,
+} from "firebase-admin/firestore";
+import {getMessaging} from "firebase-admin/messaging";
+import {onDocumentCreated} from "firebase-functions/v2/firestore";
 
-import { initializeApp, getApps } from "firebase-admin/app";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
-
-import { randomInt } from "node:crypto";
-
-// ====================== FIREBASE SETUP ======================
-
-if (getApps().length === 0) {
-  initializeApp();
-}
+initializeApp();
 
 const db = getFirestore();
 
-setGlobalOptions({
-  maxInstances: 10,
-});
+export const sendIncomingCallNotification = onDocumentCreated(
+  "calls/{callId}",
+  async (event) => {
+    const snapshot = event.data;
 
-// ====================== TYPES ======================
+    if (!snapshot) return;
 
-type ReservationResult =
-  | {
-      status: "created" | "existing";
-      agoraUid: number;
-    }
-  | {
-      status: "collision";
-    };
+    const call = snapshot.data();
+    const callId = event.params.callId;
 
-// ====================== AGORA UID ======================
+    // Only notify for incoming ringing calls.
+    if (call.status !== "ringing") return;
 
-export const getOrCreateAgoraUid = onCall(
-  async (request) => {
-    // 1. Verify Firebase Authentication
+    const callerId = call.callerId;
+    const receiverId = call.receiverId;
+    const callType = call.callType;
 
-    if (!request.auth) {
-      throw new HttpsError(
-        "unauthenticated",
-        "You must be authenticated to request an Agora UID."
-      );
+    if (
+      typeof callerId !== "string" ||
+      typeof receiverId !== "string" ||
+      !["voice", "video"].includes(callType)
+    ) {
+      console.error("Invalid call document:", callId);
+      return;
     }
 
-    // Never trust a Firebase UID sent by the client.
-    const firebaseUid = request.auth.uid;
+    // Get receiver FCM tokens.
+    const receiverRef = db
+      .collection("public_users")
+      .doc(receiverId);
 
-    const mappingRef = db
-      .collection("agora_uid_mappings")
-      .doc(firebaseUid);
+    const receiverSnapshot = await receiverRef.get();
 
-    // 2. Try to reserve a unique numeric UID.
-
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const candidateUid = randomInt(1, 2_147_483_647);
-
-      const registryRef = db
-        .collection("agora_uid_registry")
-        .doc(candidateUid.toString());
-
-      const result = await db.runTransaction<ReservationResult>(
-        async (transaction) => {
-          // Check whether this user already has an Agora UID.
-
-          const mappingSnapshot = await transaction.get(mappingRef);
-
-          if (mappingSnapshot.exists) {
-            const existingUid = mappingSnapshot.data()?.agoraUid;
-
-            if (
-              typeof existingUid !== "number" ||
-              !Number.isSafeInteger(existingUid) ||
-              existingUid <= 0
-            ) {
-              throw new HttpsError(
-                "internal",
-                "Invalid Agora UID mapping."
-              );
-            }
-
-            return {
-              status: "existing",
-              agoraUid: existingUid,
-            };
-          }
-
-          // Check whether the candidate UID is already reserved.
-
-          const registrySnapshot = await transaction.get(registryRef);
-
-          if (registrySnapshot.exists) {
-            return {
-              status: "collision",
-            };
-          }
-
-          // Reserve the UID and create the user mapping atomically.
-
-          transaction.create(mappingRef, {
-            firebaseUid,
-            agoraUid: candidateUid,
-            createdAt: FieldValue.serverTimestamp(),
-          });
-
-          transaction.create(registryRef, {
-            firebaseUid,
-            createdAt: FieldValue.serverTimestamp(),
-          });
-
-          return {
-            status: "created",
-            agoraUid: candidateUid,
-          };
-        }
-      );
-
-      if (result.status === "collision") {
-        continue;
-      }
-
-      return {
-        success: true,
-        agoraUid: result.agoraUid,
-      };
+    if (!receiverSnapshot.exists) {
+      console.log("Receiver does not exist:", receiverId);
+      return;
     }
 
-    throw new HttpsError(
-      "resource-exhausted",
-      "Could not generate a unique Agora UID. Please try again."
+    const receiverData = receiverSnapshot.data();
+    const tokens = receiverData?.fcmTokens;
+
+    if (!Array.isArray(tokens) || tokens.length === 0) {
+      console.log("No FCM tokens for receiver:", receiverId);
+      return;
+    }
+
+    const validTokens = tokens.filter(
+      (token): token is string =>
+        typeof token === "string" && token.length > 0
     );
+
+    if (validTokens.length === 0) return;
+
+    // Get caller information.
+    const callerSnapshot = await db
+      .collection("public_users")
+      .doc(callerId)
+      .get();
+
+    const callerData = callerSnapshot.data();
+
+    const callerName = callerData?.name ?? "Unknown caller";
+    const callerPhotoUrl = callerData?.photoUrl ?? "";
+
+    // Send data-only FCM messages.
+    const response = await getMessaging().sendEachForMulticast({
+      tokens: validTokens,
+      data: {
+        type: "incoming_call",
+        callId,
+        callerId,
+        callerName,
+        callerPhotoUrl,
+        receiverId,
+        callType,
+      },
+      android: {
+        priority: "high",
+        ttl: 30 * 1000,
+      },
+    });
+
+    console.log(
+      `Incoming call ${callId}: ` +
+      `${response.successCount} successful, ` +
+      `${response.failureCount} failed`
+    );
+
+    // Remove expired or invalid FCM tokens.
+    const invalidTokens: string[] = [];
+
+    response.responses.forEach((result, index) => {
+      const errorCode = result.error?.code;
+
+      const isInvalidToken =
+        errorCode ===
+          "messaging/registration-token-not-registered" ||
+        errorCode ===
+          "messaging/invalid-registration-token";
+
+      if (!result.success && isInvalidToken) {
+        invalidTokens.push(validTokens[index]);
+      }
+    });
+
+    if (invalidTokens.length > 0) {
+      await receiverRef.update({
+        fcmTokens: FieldValue.arrayRemove(...invalidTokens),
+      });
+    }
   }
 );

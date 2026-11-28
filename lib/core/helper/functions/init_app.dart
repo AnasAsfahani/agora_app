@@ -1,14 +1,14 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../../../firebase_options.dart';
 import '../../di/service_locator.dart';
+import '../../service/notification_service.dart';
 import '../custom_bloc_observer.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 
 
@@ -18,28 +18,24 @@ Future<void> initApp() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  FirebaseMessaging.onBackgroundMessage(
+    firebaseMessagingBackgroundHandler,
+  );
 
-  // ================= FIREBASE EMULATORS =================
+  await FlutterCallkitIncoming.requestNotificationPermission({
+    "title": "Notification Permission",
+    "rationaleMessagePermission":
+    "Notification permission is required for incoming calls.",
+    "postNotificationMessageRequired":
+    "Please allow notification permission.",
+  });
 
-  // const emulatorHost = '10.0.2.2';
-  //
-  // await FirebaseAuth.instance.useAuthEmulator(
-  //   emulatorHost,
-  //   9099,
-  // );
-  //
-  // FirebaseFirestore.instance.useFirestoreEmulator(
-  //   emulatorHost,
-  //   8080,
-  // );
-  //
-  // FirebaseFunctions.instance.useFunctionsEmulator(
-  //   emulatorHost,
-  //   5001,
-  // );
-  //
-  // // ================= APP CONFIGURATION =================
+  final canUseFullScreenIntent =
+  await FlutterCallkitIncoming.canUseFullScreenIntent();
 
+  if (!canUseFullScreenIntent) {
+    await FlutterCallkitIncoming.requestFullIntentPermission();
+  }
   Bloc.observer = CustomBlocObserver();
 
   SystemChrome.setSystemUIOverlayStyle(
@@ -53,7 +49,9 @@ Future<void> initApp() async {
     DeviceOrientation.portraitUp,
   ]);
 
+  await dotenv.load(fileName: ".env");
+
   await setup();
 
-  await dotenv.load(fileName: ".env");
+  await NotificationService.initFirebaseService();
 }

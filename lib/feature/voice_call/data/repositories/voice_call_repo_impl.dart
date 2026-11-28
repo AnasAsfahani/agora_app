@@ -1,4 +1,3 @@
-
 import 'package:agora_app/core/network/api_error_handler.dart';
 import 'package:agora_app/core/network/api_result.dart';
 import 'package:agora_app/feature/voice_call/data/datasources/remote/voice_call_service.dart';
@@ -15,12 +14,19 @@ class VoiceCallRepoImpl implements VoiceCallRepo {
   }) async {
     try {
       await voiceCallService.startVoiceCalling(channelName);
-
       return const ApiResult.success(null);
     } catch (e) {
-      return ApiResult.failure(
-        ApiErrorHandler.handle(e),
-      );
+      return ApiResult.failure(ApiErrorHandler.handle(e));
+    }
+  }
+
+  @override
+  Future<ApiResult<void>> endVoiceCalling() async {
+    try {
+      await voiceCallService.cleanupAgoraEngine();
+      return const ApiResult.success(null);
+    } catch (e) {
+      return ApiResult.failure(ApiErrorHandler.handle(e));
     }
   }
 }

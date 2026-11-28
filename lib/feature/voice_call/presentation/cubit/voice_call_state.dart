@@ -10,6 +10,10 @@ class VoiceCallState with _$VoiceCallState {
 
   const factory VoiceCallState.success() = Success;
 
+  const factory VoiceCallState.ending() = Ending;
+
+  const factory VoiceCallState.ended() = Ended;
+
   const factory VoiceCallState.error({
     required String error,
   }) = Error;

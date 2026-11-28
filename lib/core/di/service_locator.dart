@@ -27,6 +27,9 @@ import '../../feature/call/data/datasource/remote/call_remote_data_source.dart';
 import '../../feature/call/data/repo/call_repository_impl.dart';
 import '../../feature/call/domain/repo/call_repository.dart';
 import '../../feature/call/presentation/cubit/call_cubit.dart';
+import '../../feature/notification/data/data_source/notification_api_service.dart';
+import '../../feature/notification/data/repos/notification_repository.dart';
+import '../../feature/notification/data/repos/notification_repository_implementatio.dart';
 import '../network/dio_factory.dart';
 
 final getIt = GetIt.instance;
@@ -161,6 +164,16 @@ Future<void> setup() async {
   getIt.registerFactory<CallCubit>(
         () => CallCubit(
       getIt<CallRepository>(),
+    ),
+  );
+  // ======================= NOTIFICATIONS =======================
+
+  getIt.registerLazySingleton<NotificationsApiService>(
+        () => NotificationsApiService(dio),
+  );
+  getIt.registerLazySingleton<NotificationRepository>(
+        () => NotificationRepositoryImplementatio(
+      notificationsApiService: getIt.get<NotificationsApiService>(),
     ),
   );
 }

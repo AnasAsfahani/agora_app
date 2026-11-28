@@ -4,4 +4,6 @@ abstract class VoiceCallRepo {
   Future<ApiResult<void>> startVoiceCalling({
     required String channelName,
   });
+
+  Future<ApiResult<void>> endVoiceCalling();
 }

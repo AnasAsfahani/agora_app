@@ -1,4 +1,5 @@
 
+import 'package:agora_app/core/network/api_constants.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -6,8 +7,7 @@ class AgoraTokenRemoteDataSource {
   final Dio _dio;
   final FirebaseAuth _firebaseAuth;
 
-  static const String _endpoint =
-      'http://10.0.2.2:8787/agora/token';
+
 
   AgoraTokenRemoteDataSource(
       this._dio,
@@ -28,7 +28,7 @@ class AgoraTokenRemoteDataSource {
     }
 
     final response = await _dio.post(
-      _endpoint,
+      ApiConstants.agoraToken,
       data: {
         'channelName': channelName,
       },

@@ -154,21 +154,10 @@ class CallCubit extends Cubit<CallState> {
   // ---------------------------------------------------------------------------
 
   Future<void> endCall(String callId) async {
-    final succeeded = await _performCallAction(
+    await _performCallAction(
           () => _repository.endCall(callId),
     );
-
-    if (!succeeded) return;
-
-    await _currentCallSubscription?.cancel();
-    _currentCallSubscription = null;
-
-    emit(state.copyWith(
-      currentCall: null,
-      createdCallId: null,
-    ));
   }
-
   // ---------------------------------------------------------------------------
   // Shared call action handler
   // ---------------------------------------------------------------------------
